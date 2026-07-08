@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>全国天气预报 · 自动定位版</title>
+  <style>
+    :root{
+      --bg1:#0f172a;--bg2:#1e3a8a;--card:rgba(255,255,255,.14);--card2:rgba(255,255,255,.2);
+      --text:#f8fafc;--muted:#cbd5e1;--line:rgba(255,255,255,.22);--brand:#38bdf8;--hot:#fb7185;--cold:#93c5fd;
+      --shadow:0 24px 70px rgba(2,8,23,.36);--radius:26px;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;min-height:100vh;font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;color:var(--text);
+      background:
+        radial-gradient(circle at 12% 8%,rgba(56,189,248,.34),transparent 28%),
+        radial-gradient(circle at 84% 18%,rgba(244,114,182,.24),transparent 25%),
+        linear-gradient(135deg,var(--bg1),var(--bg2) 56%,#0f766e);
+      overflow-x:hidden;
+    }
+    body::before{
+      content:"";position:fixed;inset:0;pointer-events:none;opacity:.12;
+      background-image:linear-gradient(rgba(255,255,255,.18) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.18) 1px,transparent 1px);
+      background-size:44px 44px;
+    }
+    .wrap{width:min(1180px,92vw);margin:auto;padding:42px 0 54px;position:relative}
+    header{display:grid;grid-template-columns:1.2fr .8fr;gap:22px;align-items:stretch;margin-bottom:22px}
+    .hero,.panel,.mini,.day,.city{border:1px solid var(--line);background:var(--card);backdrop-filter:blur(18px);box-shadow:var(--shadow)}
+    .hero{border-radius:34px;padding:34px;position:relative;overflow:hidden}
+    .hero::after{content:"";position:absolute;width:260px;height:260px;border-radius:50%;right:-72px;top:-96px;background:rgba(255,255,255,.13)}
+    .eyebrow{letter-spacing:.24em;color:#bae6fd;font-size:13px;font-weight:700}
+    h1{margin:13px 0 12px;font-size:clamp(34px,5vw,64px);line-height:1.03}
+    .lead{margin:0;color:var(--muted);font-size:17px;line-height:1.8;max-width:680px}
+    .control{border-radius:34px;padding:24px;display:flex;flex-direction:column;gap:16px}
+    .search{display:flex;gap:10px}
+    input,select,button{
+      border:0;border-radius:18px;font:inherit;outline:none
+    }
+    input,select{
+      min-width:0;width:100%;padding:15px 16px;color:#0f172a;background:rgba(255,255,255,.92)
+    }
+    button{
+      cursor:pointer;padding:14px 18px;color:white;background:linear-gradient(135deg,#06b6d4,#2563eb);
+      font-weight:800;transition:.18s transform,.18s filter;white-space:nowrap
+    }
+    button:hover{transform:translateY(-1px);filter:saturate(1.15)}
+    button.secondary{background:rgba(255,255,255,.18);border:1px solid var(--line)}
+    .hint{font-size:13px;color:#dbeafe;line-height:1.7;margin:0}
+    main{display:grid;grid-template-columns:1fr 380px;gap:22px}
+    .panel{border-radius:var(--radius);padding:24px}
+    .now{display:grid;grid-template-columns:auto 1fr auto;gap:20px;align-items:center}
+    .icon{font-size:70px;filter:drop-shadow(0 14px 18px rgba(0,0,0,.25))}
+    .place{font-size:28px;font-weight:900;margin:0 0 6px}
+    .desc{color:#dbeafe;margin:0;line-height:1.6}
+    .temp{font-size:70px;font-weight:950;line-height:1}
+    .chips{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:22px}
+    .mini{border-radius:20px;padding:16px}
+    .mini b{display:block;font-size:20px;margin-top:8px}
+    .mini span{font-size:13px;color:var(--muted)}
+    .sectionTitle{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:28px 0 14px}
+    .sectionTitle h2{font-size:20px;margin:0}
+    .sectionTitle small{color:var(--muted)}
+    .days{display:grid;grid-template-columns:repeat(7,1fr);gap:12px}
+    .day{border-radius:22px;padding:16px;text-align:center;min-height:162px}
+    .day .date{font-weight:800}
+    .day .w{font-size:34px;margin:14px 0 10px}
+    .range{display:flex;justify-content:center;gap:8px;font-size:14px}
+    .range .max{color:#fecdd3}.range .min{color:#bfdbfe}
+    .spark{height:160px;border-radius:22px;background:rgba(15,23,42,.2);border:1px solid var(--line);padding:12px}
+    .spark svg{width:100%;height:100%;overflow:visible}
+    .side{display:flex;flex-direction:column;gap:22px}
+    .cities{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;max-height:520px;overflow:auto;padding-right:4px}
+    .city{border-radius:16px;padding:13px 14px;cursor:pointer;transition:.16s transform,.16s background}
+    .city:hover{transform:translateY(-2px);background:var(--card2)}
+    .city strong{display:block}.city span{font-size:12px;color:var(--muted)}
+    .status{min-height:24px;color:#e0f2fe;font-size:14px;line-height:1.7}
+    .loading{display:inline-flex;gap:7px;align-items:center}
+    .dot{width:7px;height:7px;border-radius:999px;background:#bae6fd;animation:b 1s infinite alternate}
+    .dot:nth-child(2){animation-delay:.15s}.dot:nth-child(3){animation-delay:.3s}
+    @keyframes b{to{transform:translateY(-5px);opacity:.45}}
+    footer{margin-top:24px;color:#cbd5e1;font-size:13px;line-height:1.8;text-align:center}
+    @media (max-width:920px){
+      header,main{grid-template-columns:1fr}.days{grid-template-columns:repeat(2,1fr)}.chips{grid-template-columns:repeat(2,1fr)}
+      .now{grid-template-columns:1fr;text-align:left}.temp{font-size:56px}.cities{max-height:360px}
+    }
+    @media (max-width:520px){
+      .wrap{width:94vw;padding-top:22px}.hero,.control,.panel{padding:20px;border-radius:24px}.search{flex-direction:column}
+      .days{grid-template-columns:1fr}.chips{grid-template-columns:1fr}.cities{grid-template-columns:1fr}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <section class="hero">
+        <div class="eyebrow">CHINA WEATHER BOARD</div>
+        <h1>全国天气预报</h1>
+        <p class="lead">打开页面后可自动请求浏览器高精度定位，展示你当前位置的实时天气、体感温度、风力、湿度与未来 7 天趋势；也可查询全国任意城市、区县或常见地名。</p>
+      </section>
+      <section class="panel control">
+        <button id="locateBtn">精准获取当前位置</button>
+        <div class="search">
+          <input id="cityInput" list="cityList" placeholder="输入全国城市/区县，如 苏州、义乌、深圳龙岗" />
+          <datalist id="cityList"></datalist>
+          <button class="secondary" id="searchBtn">全国查询</button>
+        </div>
+        <select id="provinceSelect"></select>
+        <p class="hint">说明：定位功能通常需要通过 HTTPS 或本地服务打开页面；如果浏览器拦截定位，可直接输入全国城市、县级市、区县或地名查询。</p>
+        <div class="status" id="status"></div>
+      </section>
+    </header>
+
+    <main>
+      <section class="panel">
+        <div class="now">
+          <div class="icon" id="weatherIcon">⛅</div>
+          <div>
+            <p class="place" id="place">等待定位或选择城市</p>
+            <p class="desc" id="desc">系统会根据坐标自动拉取天气数据。</p>
+          </div>
+          <div class="temp" id="temp">--°</div>
+        </div>
+
+        <div class="chips">
+          <div class="mini"><span>体感温度</span><b id="feel">--°C</b></div>
+          <div class="mini"><span>相对湿度</span><b id="humidity">--%</b></div>
+          <div class="mini"><span>风速</span><b id="wind">-- km/h</b></div>
+          <div class="mini"><span>降水量</span><b id="rain">-- mm</b></div>
+        </div>
+
+        <div class="sectionTitle">
+          <h2>未来 7 天</h2>
+          <small id="updateTime">尚未更新</small>
+        </div>
+        <div class="days" id="days"></div>
+
+        <div class="sectionTitle">
+          <h2>24 小时温度走势</h2>
+          <small>自动取最近 24 个小时</small>
+        </div>
+        <div class="spark" id="spark"></div>
+      </section>
+
+      <aside class="side">
+        <section class="panel">
+          <div class="sectionTitle" style="margin-top:0">
+            <h2>热门城市速查</h2>
+            <small>点击切换</small>
+          </div>
+          <div class="cities" id="cities"></div>
+        </section>
+        <section class="panel">
+          <div class="sectionTitle" style="margin-top:0">
+            <h2>页面特点</h2>
+          </div>
+          <p class="desc">本页面支持全国城市动态查询：先把城市、区县或地名解析成经纬度，再自动获取天气；热门城市只是快捷入口，不限制查询范围。</p>
+        </section>
+      </aside>
+    </main>
+    <footer>数据接口：Open-Meteo 免费天气服务。定位结果仅在本浏览器内使用，不会被页面保存。</footer>
+  </div>
+
+  <script>
+    const cities = [
+      ["北京","北京",39.9042,116.4074],["天津","天津",39.3434,117.3616],["上海","上海",31.2304,121.4737],["重庆","重庆",29.5630,106.5516],
+      ["河北","石家庄",38.0428,114.5149],["山西","太原",37.8706,112.5489],["内蒙古","呼和浩特",40.8426,111.7492],["辽宁","沈阳",41.8057,123.4315],
+      ["吉林","长春",43.8171,125.3235],["黑龙江","哈尔滨",45.8038,126.5349],["江苏","南京",32.0603,118.7969],["浙江","杭州",30.2741,120.1551],
+      ["安徽","合肥",31.8206,117.2272],["福建","福州",26.0745,119.2965],["江西","南昌",28.6820,115.8582],["山东","济南",36.6512,117.1201],
+      ["河南","郑州",34.7466,113.6254],["湖北","武汉",30.5928,114.3055],["湖南","长沙",28.2282,112.9388],["广东","广州",23.1291,113.2644],
+      ["广西","南宁",22.8170,108.3669],["海南","海口",20.0440,110.1999],["四川","成都",30.5728,104.0668],["贵州","贵阳",26.6470,106.6302],
+      ["云南","昆明",25.0389,102.7183],["西藏","拉萨",29.6520,91.1721],["陕西","西安",34.3416,108.9398],["甘肃","兰州",36.0611,103.8343],
+      ["青海","西宁",36.6171,101.7782],["宁夏","银川",38.4872,106.2309],["新疆","乌鲁木齐",43.8256,87.6168],["香港","香港",22.3193,114.1694],
+      ["澳门","澳门",22.1987,113.5439],["台湾","台北",25.0330,121.5654],["广东","深圳",22.5431,114.0579],["福建","厦门",24.4798,118.0894],
+      ["山东","青岛",36.0671,120.3826],["辽宁","大连",38.9140,121.6147],["江苏","苏州",31.2989,120.5853],["浙江","宁波",29.8683,121.5440],
+      ["河南","洛阳",34.6197,112.4540],["广西","桂林",25.2736,110.2900],["云南","大理",25.6065,100.2676],["海南","三亚",18.2528,109.5119]
+    ];
+
+    const weatherMap = {
+      0:["晴朗","☀️"],1:["大部晴朗","🌤️"],2:["局部多云","⛅"],3:["阴天","☁️"],45:["有雾","🌫️"],48:["雾凇","🌫️"],
+      51:["小毛毛雨","🌦️"],53:["毛毛雨","🌦️"],55:["较强毛毛雨","🌧️"],56:["冻毛毛雨","🌧️"],57:["较强冻毛毛雨","🌧️"],
+      61:["小雨","🌧️"],63:["中雨","🌧️"],65:["大雨","🌧️"],66:["冻雨","🌧️"],67:["强冻雨","🌧️"],
+      71:["小雪","🌨️"],73:["中雪","🌨️"],75:["大雪","❄️"],77:["雪粒","❄️"],80:["阵雨","🌦️"],81:["较强阵雨","🌧️"],82:["强阵雨","⛈️"],
+      85:["阵雪","🌨️"],86:["强阵雪","❄️"],95:["雷暴","⛈️"],96:["雷暴伴冰雹","⛈️"],99:["强雷暴伴冰雹","⛈️"]
+    };
+
+    const $ = id => document.getElementById(id);
+    const status = msg => $("status").innerHTML = msg;
+    const fmt = n => Number.isFinite(n) ? Math.round(n) : "--";
+
+    function boot(){
+      const provinces = ["全部",...new Set(cities.map(c=>c[0]))];
+      $("provinceSelect").innerHTML = provinces.map(p=>`<option value="${p}">${p}</option>`).join("");
+      $("cityList").innerHTML = cities.map(c=>`<option value="${c[1]}">${c[0]}</option>`).join("");
+      renderCities("全部");
+      $("provinceSelect").addEventListener("change",e=>renderCities(e.target.value));
+      $("locateBtn").addEventListener("click",locateMe);
+      $("searchBtn").addEventListener("click",searchCity);
+      $("cityInput").addEventListener("keydown",e=>{if(e.key==="Enter") searchCity()});
+      locateMe();
+    }
+
+    function renderCities(province){
+      const list = province === "全部" ? cities : cities.filter(c=>c[0]===province);
+      $("cities").innerHTML = list.map(c=>`<div class="city" data-name="${c[1]}"><strong>${c[1]}</strong><span>${c[0]} · 点击查看天气</span></div>`).join("");
+      document.querySelectorAll(".city").forEach(el=>el.onclick=()=>loadCity(el.dataset.name));
+    }
+
+    async function searchCity(){
+      const key = $("cityInput").value.trim();
+      if(!key) return status("请输入城市名称。");
+      const city = cities.find(c=>c[1]===key || c[1].includes(key) || key.includes(c[1]));
+      if(city){
+        loadWeather({name:`${city[0]} · ${city[1]}`,lat:city[2],lon:city[3],source:"manual"});
+        return;
+      }
+
+      status(`<span class="loading">正在全国范围解析“${key}” <i class="dot"></i><i class="dot"></i><i class="dot"></i></span>`);
+      const result = await geocodeChinaPlace(key);
+      if(!result){
+        status(`没有找到“${key}”的有效坐标。建议输入更完整名称，如“江苏苏州”“浙江义乌”“广东深圳龙岗”。`);
+        return;
+      }
+
+      loadWeather({
+        name:result.name,
+        lat:result.lat,
+        lon:result.lon,
+        source:"search",
+        detail:`全国地名解析结果：${result.fullName} · 坐标 ${result.lat.toFixed(4)}, ${result.lon.toFixed(4)}`
+      });
+    }
+
+    async function geocodeChinaPlace(keyword){
+      const clean = keyword.trim().replace(/(市|区|县)$/,"");
+      const fromOpenMeteo = await searchOpenMeteoPlace(clean || keyword);
+      if(fromOpenMeteo) return fromOpenMeteo;
+      const fromOSM = await searchOSMPlace(keyword);
+      if(fromOSM) return fromOSM;
+      return null;
+    }
+
+    async function searchOpenMeteoPlace(keyword){
+      try{
+        const url = new URL("https://geocoding-api.open-meteo.com/v1/search");
+        url.search = new URLSearchParams({
+          name:keyword,
+          count:10,
+          language:"zh",
+          format:"json"
+        });
+        const res = await fetch(url);
+        if(!res.ok) return null;
+        const data = await res.json();
+        const list = Array.isArray(data.results) ? data.results : [];
+        const china = list.filter(item=>item.country_code==="CN" || item.country==="中国" || item.country==="China");
+        const picked = china[0] || list[0];
+        if(!picked) return null;
+        const full = [picked.country,picked.admin1,picked.admin2,picked.admin3,picked.name].filter(Boolean);
+        const short = [picked.admin1,picked.admin2,picked.name].filter(Boolean);
+        return {
+          name:[...new Set(short)].join(" · ") || picked.name,
+          fullName:[...new Set(full)].join(" · ") || picked.name,
+          lat:Number(picked.latitude),
+          lon:Number(picked.longitude)
+        };
+      }catch{
+        return null;
+      }
+    }
+
+    async function searchOSMPlace(keyword){
+      try{
+        const url = new URL("https://nominatim.openstreetmap.org/search");
+        url.search = new URLSearchParams({
+          q:keyword,
+          format:"jsonv2",
+          countrycodes:"cn",
+          limit:5,
+          "accept-language":"zh-CN"
+        });
+        const res = await fetch(url);
+        if(!res.ok) return null;
+        const list = await res.json();
+        const picked = Array.isArray(list) ? list[0] : null;
+        if(!picked) return null;
+        return {
+          name:picked.name || keyword,
+          fullName:picked.display_name || keyword,
+          lat:Number(picked.lat),
+          lon:Number(picked.lon)
+        };
+      }catch{
+        return null;
+      }
+    }
+
+    function loadCity(name){
+      const city = cities.find(c=>c[1]===name);
+      if(city) loadWeather({name:`${city[0]} · ${city[1]}`,lat:city[2],lon:city[3],source:"manual"});
+    }
+
+    function locateMe(){
+      if(!navigator.geolocation){
+        status("当前浏览器不支持定位，请手动选择城市。");
+        loadCity("北京");
+        return;
+      }
+      status(`<span class="loading">正在请求浏览器定位 <i class="dot"></i><i class="dot"></i><i class="dot"></i></span>`);
+      navigator.geolocation.getCurrentPosition(
+        async pos=>{
+          const {latitude,longitude,accuracy} = pos.coords;
+          const near = nearestCity(latitude,longitude);
+          const place = await reverseGeocode(latitude,longitude);
+          loadWeather({
+            name:place || `当前位置附近 · ${near[0]}${near[1]}`,
+            lat:latitude,
+            lon:longitude,
+            source:"geo",
+            detail:`浏览器返回坐标 ${latitude.toFixed(5)}, ${longitude.toFixed(5)}，定位精度约 ${fmt(accuracy)} 米。`
+          });
+        },
+        err=>{
+          const reason = err.code===1 ? "你拒绝了定位授权" : "定位暂时不可用";
+          status(`${reason}，已为你展示北京天气，也可以手动查询城市。`);
+          loadCity("北京");
+        },
+        {enableHighAccuracy:true,timeout:18000,maximumAge:0}
+      );
+    }
+
+    async function reverseGeocode(lat,lon){
+      try{
+        const url = new URL("https://api.bigdatacloud.net/data/reverse-geocode-client");
+        url.search = new URLSearchParams({
+          latitude:lat,
+          longitude:lon,
+          localityLanguage:"zh"
+        });
+        const res = await fetch(url);
+        if(!res.ok) return "";
+        const data = await res.json();
+        const parts = [
+          data.countryName,
+          data.principalSubdivision,
+          data.city || data.locality,
+          data.localityInfo?.administrative?.[3]?.name
+        ].filter(Boolean);
+        return [...new Set(parts)].join(" · ");
+      }catch{
+        return "";
+      }
+    }
+
+    function nearestCity(lat,lon){
+      return cities.reduce((best,c)=>{
+        const d = Math.hypot((lat-c[2])*111,(lon-c[3])*85);
+        return d < best.d ? {d,c} : best;
+      },{d:Infinity,c:cities[0]}).c;
+    }
+
+    async function loadWeather(site){
+      status(site.source==="geo" ? "精准定位成功，正在获取当前位置天气。" : `正在获取 ${site.name} 的天气。`);
+      const url = new URL("https://api.open-meteo.com/v1/forecast");
+      url.search = new URLSearchParams({
+        latitude:site.lat,longitude:site.lon,timezone:"auto",forecast_days:7,
+        current:"temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,precipitation",
+        daily:"weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max",
+        hourly:"temperature_2m,precipitation_probability,weather_code"
+      });
+      try{
+        const res = await fetch(url);
+        if(!res.ok) throw new Error("weather api failed");
+        const data = await res.json();
+        draw(site,data);
+        status("天气已更新。");
+      }catch(e){
+        status("天气接口暂时没有响应，请稍后重试或切换城市。");
+      }
+    }
+
+    function draw(site,data){
+      const cur = data.current, w = weatherMap[cur.weather_code] || ["天气变化中","🌡️"];
+      $("place").textContent = site.name;
+      $("desc").textContent = site.detail || `${w[0]} · 风向 ${fmt(cur.wind_direction_10m)}° · 坐标 ${Number(site.lat).toFixed(2)}, ${Number(site.lon).toFixed(2)}`;
+      $("weatherIcon").textContent = w[1];
+      $("temp").textContent = `${fmt(cur.temperature_2m)}°`;
+      $("feel").textContent = `${fmt(cur.apparent_temperature)}°C`;
+      $("humidity").textContent = `${fmt(cur.relative_humidity_2m)}%`;
+      $("wind").textContent = `${fmt(cur.wind_speed_10m)} km/h`;
+      $("rain").textContent = `${cur.precipitation ?? 0} mm`;
+      $("updateTime").textContent = `更新时间：${cur.time.replace("T"," ")}`;
+      drawDays(data.daily);
+      drawSpark(data.hourly.temperature_2m.slice(0,24));
+    }
+
+    function drawDays(daily){
+      $("days").innerHTML = daily.time.map((day,i)=>{
+        const w = weatherMap[daily.weather_code[i]] || ["天气变化中","🌡️"];
+        const date = new Date(day);
+        const label = i===0 ? "今天" : `${date.getMonth()+1}/${date.getDate()}`;
+        return `<div class="day">
+          <div class="date">${label}</div>
+          <div class="w">${w[1]}</div>
+          <div>${w[0]}</div>
+          <div class="range"><span class="max">${fmt(daily.temperature_2m_max[i])}°</span><span>/</span><span class="min">${fmt(daily.temperature_2m_min[i])}°</span></div>
+          <small>降水 ${daily.precipitation_probability_max[i] ?? "--"}%</small>
+        </div>`;
+      }).join("");
+    }
+
+    function drawSpark(values){
+      const w=760,h=132,p=16,min=Math.min(...values),max=Math.max(...values),span=max-min||1;
+      const points = values.map((v,i)=>[p+i*(w-2*p)/(values.length-1),h-p-(v-min)*(h-2*p)/span]);
+      const line = points.map((p,i)=>`${i?"L":"M"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+      const area = `${line} L ${w-p},${h-p} L ${p},${h-p} Z`;
+      $("spark").innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="24小时温度走势">
+        <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#38bdf8" stop-opacity=".55"/><stop offset="1" stop-color="#38bdf8" stop-opacity="0"/></linearGradient></defs>
+        <path d="${area}" fill="url(#g)"></path><path d="${line}" fill="none" stroke="#bae6fd" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></path>
+        ${points.map((pt,i)=>i%4===0?`<g><circle cx="${pt[0]}" cy="${pt[1]}" r="5" fill="#fff"/><text x="${pt[0]}" y="${pt[1]-12}" text-anchor="middle" fill="#e0f2fe" font-size="13">${fmt(values[i])}°</text></g>`:"").join("")}
+      </svg>`;
+    }
+
+    boot();
+  </script>
+</body>
+</html>
